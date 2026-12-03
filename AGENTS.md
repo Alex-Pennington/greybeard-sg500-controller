@@ -1,0 +1,10 @@
+# Standing instructions for coding agents
+
+1. Read `HANDOFF.md`, `docs/SPECIFICATION.md`, `docs/HARDWARE.md`, `docs/PROTOCOL.md`, `docs/VERIFICATION.md` and `docs/DECISIONS.md` before changing anything. Treat SHALL statements as requirements; a candidate value or TBD is not a verified fact.
+2. Work on a feature branch from main; first task `feat/m1-simulator-core`. Keep commits small; report changed files, tests actually executed, failures, remaining work and exact commit SHA. Do not rewrite main, deploy, flash firmware or run against a station.
+3. M1 is host simulation only. No physical GPIO access, serial port discovery/opening, network services, live stations, or RF test stands. Never generate or replay transmitted/received communications content. Use synthetic events and fixtures.
+4. Fail closed: unknown, stale, contradictory, disconnected, booting or unverified hardware means no TX permission. No automatic rearming, fault reset, transmit initiation or bypass of factory protection. Separate command intent from observed feedback. Do not claim software alone implements a physical safety interlock.
+5. Never infer connector pin assignments, relay polarity, timings, actual temperature limits, switch modes, telemetry scaling, or operating authorization. Record ambiguity with a decision ID. Do not change factory amplifier circuitry. Any physical wiring and real RF tests require separate operator review and explicit authorization.
+6. Use integer Hz, milliseconds, mV/mA and explicit validity flags. Use monotonic time for state transitions. No unbounded allocations on future AVR target; no blocking delays in control loop. Make all simulation behavior deterministic, with fake clock and mock HAL.
+7. No secrets, serial numbers, private channel lists or on-air payloads in the public repository. Keep dependencies minimal; document versions, offline build/test steps and resource usage. Do not claim tests passed without running them.
+8. If safety requirements conflict, preserve safe output intent and stop physical work; document conflict for review. Do not expand scope without owner approval.

@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "profile_id": "UNVERIFIED_EXAMPLE",
+  "hardware_verified": false,
+  "physical_control_allowed": false,
+  "nano_variant": null,
+  "relay_board": null,
+  "relay_active_low": null,
+  "physical_pin_mapping": null,
+  "filter_ranges_verified": false,
+  "external_inhibit_verified": false,
+  "rf_absence_detector_verified": false,
+  "timings_ms": {"break_before_make": null, "filter_settle": null, "ptt_settle": null, "rf_absence_confirm": null, "heartbeat_timeout": null, "observation_max_age": null},
+  "calibrations": null,
+  "approved_by": null
+}

@@ -22,7 +22,7 @@ class Protocol:
 
     def handle(self, frame):
         c = self.core
-        c.tick()
+        c.tick(safety_only=True)
         if c.boot_id != self.boot:
             self.boot = c.boot_id
             self.cache = OrderedDict()
@@ -59,6 +59,8 @@ class Protocol:
             if ident in self.cache and self.cache[ident][0] == obj:
                 return json.loads(self.cache[ident][1])
             return reply("REPLAY")
+        if op in ("hello", "status"):
+            c.tick()
         if op == "hello":
             result = reply("OK", simulation=True, operations=list(FIELDS))
         elif op == "status":

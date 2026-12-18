@@ -26,6 +26,7 @@ class Controller:
     def reset(self):
         self.epoch += 1
         self.last_beat = self.quiet = self.match = None
+        self.next_stale = None
         self.selected = None
         self.outputs = {}
         for key, value in (("permit", False), ("ptt", False),
@@ -120,7 +121,7 @@ class Controller:
             self.match = self.now
         return self.match is not None and self.now - self.match >= interval
 
-    def tick(self, *, stopping=False):
+    def tick(self, *, stopping=False, safety_only=False):
         p = self.profile
         if self.last_beat is not None and self.now - self.last_beat >= p.heartbeat_ms:
             self.last_beat = None
@@ -128,6 +129,14 @@ class Controller:
             self.stop("LINK_TIMEOUT")
         obs = self.observations()
         v = {k: s["value"] if s["valid"] else None for k, s in obs.items()}
+        # A new sample after a gap must not hide expiration of the previous one.
+        gap = self.next_stale is not None and self.now > self.next_stale
+        self.next_stale = min((self.now - s["age_ms"] + p.age_ms
+                               for s in obs.values() if s["valid"]), default=None)
+        if gap:
+            self.quiet = self.match = None
+            if self.state != "DISARMED":
+                self.stop("STALE_OBSERVATION")
         if v["rf"] is not False:
             self.quiet = None
         elif self.quiet is None:
@@ -136,8 +145,11 @@ class Controller:
         issue = self.problem(v)
         if self.state != "DISARMED" and issue:
             self.stop(issue)
-        elif self.state == "DISARMED" and v["rf"] is True:
-            self.stop("UNEXPECTED_RF")
+        elif self.state == "DISARMED":
+            if v["rf"] is True:
+                self.stop("UNEXPECTED_RF")
+            elif issue in ("INTERLOCK_OPEN", "FACTORY_FAULT"):
+                self.stop(issue)
 
         if stopping:
             self.stop()
@@ -154,6 +166,8 @@ class Controller:
         elif self.state in ("PREPARE", "REQUESTED"):
             if elapsed >= p.wait_ms:
                 self.stop("FEEDBACK_MISMATCH")
+            elif safety_only:
+                return v, quiet, issue
             elif self.state == "REQUESTED":
                 if self.stable(self.keyed(v, True), p.ptt_ms):
                     self.transition("ACTIVE", "PTT_CONFIRMED")
@@ -169,6 +183,7 @@ class Controller:
 
     def command(self, op, **args):
         releasing = op == "request" and args.get("asserted") is False
+        previous_fault = self.fault
         v, quiet, issue = self.tick(stopping=op == "disarm" or releasing)
         if op == "heartbeat":
             self.last_beat = self.now
@@ -176,7 +191,7 @@ class Controller:
             if op == "request":
                 self.request = False
         elif op == "acknowledge":
-            if not self.fault:
+            if not previous_fault:
                 return "BAD_STATE"
             if self.request:
                 return "REQUEST_NOT_RELEASED"
@@ -197,7 +212,7 @@ class Controller:
             self.tick()
         elif op in ("arm", "select"):
             if self.fault:
-                return "FAULT_LATCHED"
+                return issue or "FAULT_LATCHED"
             if self.request:
                 return "REQUEST_NOT_RELEASED"
             if self.state != "DISARMED":

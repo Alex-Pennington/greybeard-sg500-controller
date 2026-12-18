@@ -5,7 +5,7 @@ No dates promised; progression is evidence-gated. Owner signs physical milestone
 | Milestone | Deliverable | Acceptance gate | Status |
 |---|---|---|---|
 | M0 / design baseline | Requirements, interface evidence, risks, test plan, handoff | Owner reviews scope and decisions | Draft complete |
-| M1 / v0.1.0 | Host-only deterministic simulator, protocol parser, fake HAL, CI/unit tests | All M1 tests pass offline; no device/network access; no hardware adapter | Ready for coding |
+| M1 / v0.1.0 | Host-only deterministic simulator, protocol parser, fake HAL, CI/unit tests | All M1 tests pass offline; no device/network access; no hardware adapter | Implemented on feature branch, pending review |
 | M2 / v0.2.0 | Identify hardware; Arduino firmware HAL and disconnected relay fixture | Verified GPIO polarity and inactive defaults, logic-analyzer traces, reset/brownout tests, documented resource use | Blocked by M1 and D01–D04 |
 | M3 / v0.3.0 | Approved amplifier interface harness, passive native telemetry, independent inhibit | Qualified hardware review; all pin/signal properties confirmed; non-RF bench signoff; no real transmission | Blocked by M2 and D05–D07 |
 | M4 / v0.4.0 | Calibrated RF/DC/thermal sensing and manually supervised dummy-load characterization | Instrument evidence, conservative measured limits, waveform-independent safety checks; separate owner RF authorization | Blocked by M3 |

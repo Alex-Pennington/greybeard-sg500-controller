@@ -100,6 +100,8 @@ class Simulation(unittest.TestCase):
         self.step(1)
         self.assertEqual(list(self.h.trace)[-1], (15, "permit", True))
         self.cmd("request", asserted=False)
+        self.step(1, rf=False)
+        self.step(2)
         self.assertEqual([x[1] for x in list(self.h.trace)[-4:]],
                          ["permit", "ptt", "enabled", "filter"])
         self.assertTrue(self.c.status()["observed"]["ptt"]["value"])
@@ -124,7 +126,7 @@ class Simulation(unittest.TestCase):
             self.assertNotEqual(self.cmd("select", filter="F_HIGH"), "OK")
             self.cmd("disarm")
             self.assertEqual(self.h.trace[-1][1:], ("permit", False))
-            self.step(rf=False)
+            self.step(1, rf=False)
             self.assertTrue(self.c.outputs["enabled"])
             self.step(2)
             self.assertFalse(self.c.outputs["enabled"])
@@ -239,7 +241,7 @@ class Simulation(unittest.TestCase):
                                               calibration="fixture-1") | change))
             self.step()
             self.assertIsNone(self.c.status()["observed"]["forward"]["value"])
-            self.assertEqual(self.h.trace[-4][1:], ("permit", False))
+            self.assertEqual(self.h.trace[-1][1:], ("permit", False))
 
     def test_T13_bypass(self):
         for data in (dict(bypass=True), dict(enabled=False), dict(maintenance=True)):
@@ -289,7 +291,7 @@ class Simulation(unittest.TestCase):
         self.assertEqual(self.send(1, "heartbeat", boot_id=boot)["reason"], "REPLAY")
         self.send(2, "heartbeat", boot_id=self.c.boot_id)
         self.assertEqual(self.c.state, "FAULT")
-        self.assertEqual(self.h.trace[-4][1:], ("permit", False))
+        self.assertEqual(self.h.trace[-1][1:], ("permit", False))
 
     def test_T16_stuck(self):
         for rf, reason in ((True, "RF_STUCK"), (None, "RF_UNKNOWN")):
@@ -327,4 +329,59 @@ class Simulation(unittest.TestCase):
         send(5, "request", asserted=False)
         send(3, "request", asserted=True)
         self.assertFalse(self.c.outputs["permit"])
-        self.assertEqual(self.h.trace[-4][1:], ("permit", False))
+        self.assertEqual(self.h.trace[-1][1:], ("permit", False))
+
+    def test_T07_post_inhibit_evidence(self):
+        for cause in ("disarm", "disconnect", "trip"):
+            self.setUp()
+            self.active()
+            if cause == "trip":
+                self.step(trip=True)
+            elif cause == "disconnect":
+                self.c.disconnect()
+            else:
+                self.cmd("disarm")
+            self.step(4)
+            self.assertEqual(self.h.trace[-1][1:], ("permit", False))
+            self.step(rf=False)
+            self.step(1)
+            self.assertTrue(self.c.outputs["ptt"])
+            self.step(1)
+            self.assertFalse(self.c.outputs["ptt"])
+
+    def test_T08_simultaneous_faults(self):
+        for signal in (dict(trip=True), dict(interlock=False)):
+            self.setUp()
+            self.step(rf=None, **signal)
+            self.idle()
+            self.step(2)
+            self.assertEqual(self.cmd("arm"), "FAULT_LATCHED")
+            self.assertEqual(self.cmd("acknowledge"), "OK")
+
+    def test_T10_exhaustion(self):
+        self.active()
+        self.assertEqual(self.send(10**479, "hello")["reason"], "BAD_FRAME")
+        boot = self.c.boot_id
+        self.assertEqual(self.send(2**32 - 1, "hello")["reason"], "ID_EXHAUSTED")
+        self.assertNotEqual(boot, self.c.boot_id)
+        self.assertFalse(self.c.outputs["permit"])
+        self.assertEqual(self.send(1, "status")["state"], "FAULT")
+
+    def test_T11_interrupted_feedback(self):
+        self.requested()
+        self.h.clock.advance(2)
+        self.h.inject("ptt", False)
+        self.p.handle(b'{}')
+        self.step(1, ptt=True)
+        self.assertFalse(self.c.outputs["permit"])
+        self.step(3)
+        self.assertTrue(self.c.outputs["permit"])
+        self.setUp()
+        self.prepare()
+        self.h.clock.advance(3)
+        self.h.inject("filter", "F_2")
+        self.p.handle(b'{}')
+        self.step(1, filter="NONE")
+        self.assertEqual(self.c.outputs["filter"], "NONE")
+        self.step(4)
+        self.assertEqual(self.c.outputs["filter"], "F_LOW")

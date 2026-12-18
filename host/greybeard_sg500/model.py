@@ -26,7 +26,7 @@ class Controller:
     def reset(self):
         self.epoch += 1
         self.last_beat = self.quiet = self.match = None
-        self.next_stale = None
+        self.next_stale = self.inhibited_at = None
         self.selected = None
         self.outputs = {}
         for key, value in (("permit", False), ("ptt", False),
@@ -58,13 +58,16 @@ class Controller:
                     verified_fixture=self.profile.approved(), time_ms=self.now,
                     last_event=self.events[-1])
 
-    def disconnect(self):
+    def disconnect(self, reason="LINK_TIMEOUT"):
         self.last_beat = None
         self.epoch += 1
-        self.stop("LINK_TIMEOUT")
+        self.stop(reason)
         self.tick()
 
     def stop(self, fault=None):
+        if self.outputs["ptt"] and self.inhibited_at is None:
+            self.inhibited_at = self.now
+            self.quiet = None
         self.write("permit", False)
         if fault and not self.fault:
             self.fault = fault
@@ -73,6 +76,10 @@ class Controller:
             self.transition("STOPPING", "STOP")
 
     def problem(self, v):
+        if v["interlock"] is False:
+            return "INTERLOCK_OPEN"
+        if v["trip"] or v["TEMP"] is True or v["CURR"] or v["VOLT"] or v["VSWR"]:
+            return "FACTORY_FAULT"
         if not self.profile.approved():
             return "UNVERIFIED_PROFILE"
         if self.last_beat is None:
@@ -81,10 +88,6 @@ class Controller:
             return "RF_UNKNOWN"
         if None in v.values():
             return "STALE_OBSERVATION"
-        if not v["interlock"]:
-            return "INTERLOCK_OPEN"
-        if v["trip"] or v["TEMP"] is True or v["CURR"] or v["VOLT"] or v["VSWR"]:
-            return "FACTORY_FAULT"
         if v["maintenance"] or v["bypass"] or not v["cooling"]:
             return "INHIBITED"
         if sum(v[f] for f in FILTERS) > 1:
@@ -137,11 +140,6 @@ class Controller:
             self.quiet = self.match = None
             if self.state != "DISARMED":
                 self.stop("STALE_OBSERVATION")
-        if v["rf"] is not False:
-            self.quiet = None
-        elif self.quiet is None:
-            self.quiet = self.now
-        quiet = self.quiet is not None and self.now - self.quiet >= p.quiet_ms
         issue = self.problem(v)
         if self.state != "DISARMED" and issue:
             self.stop(issue)
@@ -153,9 +151,18 @@ class Controller:
 
         if stopping:
             self.stop()
+        # After PTT, require a detector sample strictly newer than the stop.
+        if (v["rf"] is not False or
+                (self.inhibited_at is not None and
+                 self.now - obs["rf"]["age_ms"] <= self.inhibited_at)):
+            self.quiet = None
+        elif self.quiet is None:
+            self.quiet = self.now
+        quiet = self.quiet is not None and self.now - self.quiet >= p.quiet_ms
         elapsed = self.now - self.since
         if self.state in ("STOPPING", "FAULT"):
             if quiet:
+                self.inhibited_at = None
                 self.write("ptt", False)
                 self.write("enabled", False)
                 self.write("filter", "NONE")
@@ -166,18 +173,16 @@ class Controller:
         elif self.state in ("PREPARE", "REQUESTED"):
             if elapsed >= p.wait_ms:
                 self.stop("FEEDBACK_MISMATCH")
-            elif safety_only:
-                return v, quiet, issue
             elif self.state == "REQUESTED":
-                if self.stable(self.keyed(v, True), p.ptt_ms):
+                if self.stable(self.keyed(v, True), p.ptt_ms) and not safety_only:
                     self.transition("ACTIVE", "PTT_CONFIRMED")
                     self.write("permit", True)
             elif self.outputs["filter"] == "NONE":
-                if self.stable(self.idle(v), p.break_ms) and quiet:
+                if self.stable(self.idle(v), p.break_ms) and not safety_only and quiet:
                     self.match = None
                     self.write("filter", self.selected)
                     self.write("enabled", True)
-            elif self.stable(self.ready(v), p.settle_ms):
+            elif self.stable(self.ready(v), p.settle_ms) and not safety_only:
                 self.transition("READY", "FILTER_CONFIRMED")
         return v, quiet, issue
 

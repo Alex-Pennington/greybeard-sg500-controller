@@ -70,3 +70,9 @@ snapshot, which may be stale. Always use a new ID for current status or a new
 stop. Syntax, schema, version and wrong-session errors do not consume IDs.
 Additional reasons are FACTORY_FAULT, INHIBITED and NOT_IDLE. No simulation
 API is connected to a transmitter, relay, serial port, network or radio driver.
+
+After a PTT command, stop and fault handling require a fresh RF-absent sample
+timestamped strictly after inhibition. The quiet interval starts with that
+observation. An earlier sample cannot release the path. All protocol frames
+check for interrupted settling, including malformed frames. See the protocol
+for the 32-bit ID limit and ID_EXHAUSTED session termination.

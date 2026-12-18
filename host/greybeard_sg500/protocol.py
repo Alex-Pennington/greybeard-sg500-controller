@@ -2,6 +2,7 @@ import json
 from collections import OrderedDict
 
 LIMIT = 512
+MAX_ID = 2**32 - 1
 FIELDS = {"hello": (), "status": (), "heartbeat": ("boot_id",),
           "select": ("boot_id", "filter"), "arm": ("boot_id",),
           "disarm": ("boot_id",), "request": ("boot_id", "asserted"),
@@ -39,7 +40,7 @@ class Protocol:
             obj = json.loads(frame.decode("ascii"), object_pairs_hook=unique)
         except (ValueError, RecursionError):
             return reply("BAD_FRAME")
-        if type(obj) != dict or type(obj.get("id")) != int or obj["id"] < 0:
+        if type(obj) != dict or type(obj.get("id")) != int or not 0 <= obj["id"] <= MAX_ID:
             return reply("BAD_FRAME")
         ident = obj["id"]
         if type(obj.get("v")) != int:
@@ -59,6 +60,11 @@ class Protocol:
             if ident in self.cache and self.cache[ident][0] == obj:
                 return json.loads(self.cache[ident][1])
             return reply("REPLAY")
+        if ident == MAX_ID:
+            # Never leave a live session with no higher ID for a stop.
+            c.disconnect("ID_EXHAUSTED")
+            self.boot = None
+            return reply("ID_EXHAUSTED") | {"boot_id": c.boot_id}
         if op in ("hello", "status"):
             c.tick()
         if op == "hello":

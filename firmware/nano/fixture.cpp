@@ -6,7 +6,8 @@ void Sequencer::tick(uint32_t now, const Sample& s, Command cmd) {
         why = Reason::Unverified;
         return;
     }
-    const bool gap = seen && (now - lastTick > limits.maxAge ||
+    const bool gap = seen && (now - lastTick > limits.maxAge || now == lastTick ||
+                              now - lastSample > limits.maxAge ||
                               s.at - lastSample > limits.maxAge ||
                               s.at == lastSample);
     lastSample = s.at;

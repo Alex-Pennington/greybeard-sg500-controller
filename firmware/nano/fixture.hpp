@@ -13,7 +13,8 @@ struct Limits {
     uint16_t maxAge, breakTime, travel, settle, maxHold, armWindow;
     bool valid() const {
         return maxAge && breakTime && settle && travel > settle &&
-               maxHold > travel && armWindow > breakTime;
+               travel - settle >= 2 && maxHold > travel &&
+               armWindow > breakTime && armWindow - breakTime >= 2;
     }
 };
 
@@ -31,8 +32,8 @@ struct Command {
 class Sequencer {
     const Limits limits;
     const bool verified;
-    uint32_t started = 0, stableSince = 0, lastTick = 0;
-    uint32_t lastSample = 0;
+    uint32_t started = 0, stableSince = 0;
+    uint32_t lastSample = 0, lastTick = 0;
     bool tracking = false, seen = false, released = false;
     uint8_t selected = 0;
     State phase = State::Disarmed;
